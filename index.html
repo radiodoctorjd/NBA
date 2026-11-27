@@ -546,7 +546,10 @@ function teamContext(g, side){
 function impliedProb(ml){ return ml == null ? null : ml < 0 ? -ml / (-ml + 100) : 100 / (ml + 100); }
 const fmtML = ml => ml == null ? '—' : (ml > 0 ? '+' : '') + ml;
 const fmtLine = x => x == null ? '—' : Math.abs(x) < 0.05 ? 'PK' : minus((x > 0 ? '+' : '') + x.toFixed(1));
-const SPREAD_LEAN = 1.5, SPREAD_VALUE = 3, TOTAL_LEAN = 3, ML_EDGE = 0.03;
+// NBA thresholds: a spread gap of 1.5+ is a lean and 3+ is value; totals need 5+ points.
+// Moneyline value shows only at 5%+ and only when it agrees with the spread pick, because the
+// model's win % runs steeper than the market's for the same spread.
+const SPREAD_LEAN = 1.5, SPREAD_VALUE = 3, TOTAL_LEAN = 5, ML_EDGE = 0.05;
 function marketView(g){
   const e = espnGame(g), o = e && e.odds;
   if (!o) return null;
@@ -566,7 +569,8 @@ function marketView(g){
   return { o, homeModel, fairHome, edgeHome, modelHome, atsSide, atsEdge, modelTotal, totalDiff };
 }
 function edgeTier(x){ return x == null ? '' : x >= SPREAD_VALUE ? 'value' : x >= SPREAD_LEAN ? 'lean' : ''; }
-function hasEdge(mk){ return !!mk && ((mk.atsEdge||0) >= SPREAD_VALUE || Math.abs(mk.totalDiff||0) >= TOTAL_LEAN || Math.abs(mk.edgeHome||0) >= ML_EDGE); }
+function mlValue(mk){ return !!mk && mk.edgeHome != null && Math.abs(mk.edgeHome) >= ML_EDGE && mk.atsSide === (mk.edgeHome > 0 ? 'home' : 'away') && (mk.atsEdge||0) >= SPREAD_LEAN; }
+function hasEdge(mk){ return !!mk && ((mk.atsEdge||0) >= SPREAD_VALUE || Math.abs(mk.totalDiff||0) >= TOTAL_LEAN); }
 
 /* Live / final status and how the picks did */
 function gameState(g){
@@ -852,7 +856,7 @@ function card(g){
   // Market line + chips
   const mktRow = o ? `<div class="mkt"><span class="src">${esc(o.provider)}</span>${o.spreadHome!=null?`<span>${esc(favLine(o.spreadHome, o.spreadHome < 0 ? g.home : g.away))}</span>`:""}${o.total!=null?`<span>O/U ${o.total}</span>`:""}${o.mlAway!=null||o.mlHome!=null?`<span class="muted">ML ${esc(g.away)} ${fmtML(o.mlAway)} / ${esc(g.home)} ${fmtML(o.mlHome)}</span>`:""}</div>` : "";
   const chips = [];
-  if (mk && mk.edgeHome != null && Math.abs(mk.edgeHome) >= ML_EDGE) {
+  if (mlValue(mk)) {
     const t = mk.edgeHome > 0 ? g.home : g.away, model = mk.edgeHome > 0 ? mk.homeModel : 1 - mk.homeModel, mkt = mk.edgeHome > 0 ? mk.fairHome : 1 - mk.fairHome;
     chips.push(`<span class="lean val" title="Model ${pctTxt(model)} vs market ${pctTxt(mkt)} (no vig)">Value ${esc(t)} ML +${(Math.abs(mk.edgeHome)*100).toFixed(1)}%</span>`);
   }
