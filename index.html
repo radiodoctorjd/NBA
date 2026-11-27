@@ -444,6 +444,20 @@ function recordESPNGame(day, ev, comp){
     odds: parseOdds(comp.odds && comp.odds[0]) || (prev && prev.odds) || null };
 }
 function espnGame(g){ return _espnGames[gameDay(g) + '|' + b2bKey(g.away) + '|' + b2bKey(g.home)] || null; }
+/* ESPN removes the lines once a game tips, so remember the last pregame line seen in this
+   browser (kept 4 days). That way finished games can still be graded after a reload. */
+const LINE_CACHE = 'nba-lines-v1';
+function saveLines(){
+  try {
+    const c = JSON.parse(localStorage.getItem(LINE_CACHE) || '{}'), cutoff = b2bDay(-4);
+    Object.entries(_espnGames).forEach(([k, e]) => { if (e.odds && e.state === 'pre') c[k] = e.odds; });
+    Object.keys(c).forEach(k => { if (k.slice(0,10) < cutoff) delete c[k]; });
+    localStorage.setItem(LINE_CACHE, JSON.stringify(c));
+  } catch (e) {}
+}
+function restoreLines(){
+  try { const c = JSON.parse(localStorage.getItem(LINE_CACHE) || '{}'); Object.entries(_espnGames).forEach(([k, e]) => { if (!e.odds && c[k]) e.odds = c[k]; }); } catch (e) {}
+}
 
 async function loadScoreboard(offset){
   const day = b2bDay(offset);
@@ -453,6 +467,7 @@ async function loadScoreboard(offset){
     ((comp && comp.competitors) || []).forEach(c => b2bAddGame(c.team && c.team.abbreviation, day));
     recordESPNGame(day, ev, comp);
   });
+  restoreLines(); saveLines();
 }
 async function loadB2BFromESPN(){
   await Promise.all([-1, 0, 1].map(off => loadScoreboard(off).catch(() => {})));
